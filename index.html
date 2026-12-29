@@ -8,38 +8,144 @@
 </head>
 <body>
   <div id="app">
-    <header class="hud-bar">
-      <div class="brand">
-        <span class="dot"></span>
-        <h1>LOOM APERTURE</h1>
-      </div>
-      <div class="stats">
-        <span>Level: <strong id="ui-level">1 / 2</strong></span>
-        <span>Threads: <strong id="ui-threads">0 / 0</strong></span>
-        <span>Aperture: <strong id="ui-aperture">READY</strong></span>
-        <span>Time: <strong id="ui-time">0.0s</strong></span>
-      </div>
-      <div class="controls-hint">
-        <span>Move: <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span>
-        <span>Jump: <kbd>W</kbd> / <kbd>Space</kbd></span>
-        <span>Aperture Phase: <kbd>E</kbd> / <kbd>Shift</kbd></span>
-        <span>Restart: <kbd>R</kbd></span>
-      </div>
-    </header>
-
-    <main class="canvas-wrap">
-      <canvas id="gameCanvas" width="960" height="540"></canvas>
-      <div id="overlay" class="overlay hidden">
-        <div class="overlay-card">
-          <h2 id="overlay-title">LOOM APERTURE</h2>
-          <p id="overlay-subtitle">Weave through the aperture to collect all Luminous Threads and reach the Loom Gate.</p>
-          <div class="overlay-actions">
-            <button id="btn-primary">Start Game</button>
-            <button id="btn-secondary" class="secondary hidden">Level 2</button>
-          </div>
+    <!-- 1. Main Menu Screen -->
+    <section id="screen-menu" class="screen">
+      <div class="screen-card">
+        <div class="brand-hero">
+          <span class="dot"></span>
+          <h1>LOOM APERTURE</h1>
+        </div>
+        <p class="subtitle">Weave between Cyan and Violet realities to collect Luminous Threads and unlock the Loom Gate.</p>
+        <div class="menu-actions">
+          <button id="btn-menu-play" type="button">Play Game</button>
+          <button id="btn-menu-levels" type="button" class="secondary">Level Selection</button>
+          <button id="btn-menu-settings" type="button" class="secondary">Settings</button>
         </div>
       </div>
-    </main>
+    </section>
+
+    <!-- 2. Level Selection Screen -->
+    <section id="screen-levels" class="screen hidden">
+      <div class="screen-card">
+        <h2>LEVEL SELECTION</h2>
+        <p class="subtitle">Choose a weave to enter.</p>
+        <div class="level-grid">
+          <button id="btn-select-level-1" type="button" class="level-card">
+            <span class="level-num">01</span>
+            <span class="level-name">The First Weave</span>
+            <span class="level-meta">4 Threads • Intro</span>
+          </button>
+          <button id="btn-select-level-2" type="button" class="level-card">
+            <span class="level-num">02</span>
+            <span class="level-name">Aperture Nexus</span>
+            <span class="level-meta">5 Threads • Drones &amp; Moving Platforms</span>
+          </button>
+        </div>
+        <div class="menu-actions">
+          <button id="btn-levels-back" type="button" class="secondary">Back to Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Settings Screen -->
+    <section id="screen-settings" class="screen hidden">
+      <div class="screen-card">
+        <h2>SETTINGS</h2>
+        <div class="settings-list">
+          <label class="setting-item">
+            <span>Sound Effects (Web Audio)</span>
+            <input id="setting-sfx" type="checkbox" checked />
+          </label>
+          <label class="setting-item">
+            <span>Screen Shake</span>
+            <input id="setting-shake" type="checkbox" checked />
+          </label>
+          <label class="setting-item">
+            <span>Show Controls Hint</span>
+            <input id="setting-hints" type="checkbox" checked />
+          </label>
+        </div>
+        <div class="menu-actions">
+          <button id="btn-settings-back" type="button">Save &amp; Back</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Game Canvas Screen -->
+    <section id="screen-game" class="game-view">
+      <header class="hud-bar">
+        <div class="brand">
+          <span class="dot"></span>
+          <h1>LOOM APERTURE</h1>
+        </div>
+        <div class="stats">
+          <span>Level: <strong id="ui-level">1 / 2</strong></span>
+          <span>Threads: <strong id="ui-threads">0 / 0</strong></span>
+          <span>Aperture: <strong id="ui-aperture">CYAN</strong></span>
+          <span>Time: <strong id="ui-time">0.0s</strong></span>
+        </div>
+        <div class="controls-hint" id="hud-hints">
+          <span>Move: <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span>
+          <span>Jump: <kbd>W</kbd> / <kbd>Space</kbd></span>
+          <span>Aperture: <kbd>E</kbd> / <kbd>Shift</kbd></span>
+          <span>Pause: <kbd>Esc</kbd></span>
+          <span>Restart: <kbd>R</kbd></span>
+        </div>
+      </header>
+
+      <main class="canvas-wrap">
+        <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <!-- Dynamic Game Overlay (used by game.js) -->
+        <div id="overlay" class="overlay hidden">
+          <div class="overlay-card">
+            <h2 id="overlay-title">LOOM APERTURE</h2>
+            <p id="overlay-subtitle">Weave through the aperture to collect all Luminous Threads and reach the Loom Gate.</p>
+            <div class="overlay-actions">
+              <button id="btn-primary" type="button">Start Game</button>
+              <button id="btn-secondary" type="button" class="secondary hidden">Level 2</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Pause Screen -->
+        <div id="screen-pause" class="overlay hidden">
+          <div class="overlay-card">
+            <h2>PAUSED</h2>
+            <p>Take a breath between weaves.</p>
+            <div class="overlay-actions">
+              <button id="btn-pause-resume" type="button">Resume</button>
+              <button id="btn-pause-restart" type="button" class="secondary">Restart</button>
+              <button id="btn-pause-menu" type="button" class="secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. Victory Screen -->
+        <div id="screen-victory" class="overlay hidden">
+          <div class="overlay-card">
+            <h2>VICTORY</h2>
+            <p id="victory-summary">All Luminous Threads woven. The Aperture is yours.</p>
+            <div class="overlay-actions">
+              <button id="btn-victory-next" type="button">Next Level</button>
+              <button id="btn-victory-menu" type="button" class="secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7. Failure Screen -->
+        <div id="screen-failure" class="overlay hidden">
+          <div class="overlay-card">
+            <h2>WEAVE BROKEN</h2>
+            <p id="failure-summary">You were caught by a hazard or fell into the void.</p>
+            <div class="overlay-actions">
+              <button id="btn-failure-retry" type="button">Retry Level</button>
+              <button id="btn-failure-menu" type="button" class="secondary">Main Menu</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
   </div>
 
   <script src="js/game.js"></script>
