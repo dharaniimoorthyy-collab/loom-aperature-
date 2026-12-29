@@ -620,15 +620,106 @@ function loop(timestamp) {
   requestAnimationFrame(loop);
 }
 
+// --- Screen & Navigation Manager ---
+const ScreenManager = {
+  screens: {
+    menu: document.getElementById('screen-menu'),
+    levels: document.getElementById('screen-levels'),
+    settings: document.getElementById('screen-settings'),
+    instructions: document.getElementById('screen-instructions'),
+    game: document.getElementById('screen-game')
+  },
+  pauseOverlay: document.getElementById('screen-pause'),
+  show(name) {
+    Object.values(this.screens).forEach((el) => el && el.classList.add('hidden'));
+    if (this.screens[name]) this.screens[name].classList.remove('hidden');
+    if (this.pauseOverlay) this.pauseOverlay.classList.add('hidden');
+  },
+  init() {
+    // Main Menu
+    document.getElementById('btn-menu-play').onclick = () => {
+      this.show('game');
+      Game.start(0);
+    };
+    document.getElementById('btn-menu-levels').onclick = () => this.show('levels');
+    document.getElementById('btn-menu-settings').onclick = () => this.show('settings');
+    document.getElementById('btn-menu-instructions').onclick = () => this.show('instructions');
+    document.getElementById('btn-menu-exit').onclick = () => {
+      window.close();
+      Game.showOverlay(
+        'SESSION ENDED',
+        'Thank you for playing Loom Aperture. You may safely close this browser tab.',
+        'Return to Menu',
+        () => {
+          overlay.classList.add('hidden');
+          this.show('menu');
+        }
+      );
+      this.show('game');
+    };
+
+    // Level Selection
+    document.getElementById('btn-select-level-1').onclick = () => {
+      this.show('game');
+      Game.start(0);
+    };
+    document.getElementById('btn-select-level-2').onclick = () => {
+      this.show('game');
+      Game.start(1);
+    };
+    document.getElementById('btn-levels-back').onclick = () => this.show('menu');
+
+    // Instructions
+    document.getElementById('btn-instructions-back').onclick = () => this.show('menu');
+
+    // Settings
+    const sfxToggle = document.getElementById('setting-sfx');
+    const shakeToggle = document.getElementById('setting-shake');
+    const hintsToggle = document.getElementById('setting-hints');
+    const hudHints = document.getElementById('hud-hints');
+
+    document.getElementById('btn-settings-back').onclick = () => {
+      if (!sfxToggle.checked && Sound.ctx) {
+        Sound.ctx.suspend();
+      } else if (sfxToggle.checked && Sound.ctx) {
+        Sound.ctx.resume();
+      }
+      if (!shakeToggle.checked) Game.shake = 0;
+      if (hudHints) hudHints.classList.toggle('hidden', !hintsToggle.checked);
+      this.show('menu');
+    };
+
+    // Pause Screen
+    document.getElementById('btn-pause-resume').onclick = () => {
+      this.pauseOverlay.classList.add('hidden');
+      Game.state = 'playing';
+    };
+    document.getElementById('btn-pause-restart').onclick = () => {
+      this.pauseOverlay.classList.add('hidden');
+      Game.start(Game.levelIndex);
+    };
+    document.getElementById('btn-pause-menu').onclick = () => {
+      Game.state = 'menu';
+      this.show('menu');
+    };
+
+    // Esc key to toggle Pause during gameplay
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') return;
+      if (Game.state === 'playing') {
+        Game.state = 'paused';
+        this.pauseOverlay.classList.remove('hidden');
+      } else if (Game.state === 'paused') {
+        Game.state = 'playing';
+        this.pauseOverlay.classList.add('hidden');
+      }
+    });
+  }
+};
+
 // Boot
 Input.init();
+ScreenManager.init();
+ScreenManager.show('menu');
 Game.loadLevel(0);
-Game.showOverlay(
-  'LOOM APERTURE',
-  'Collect all Luminous Threads and reach the Loom Gate. Press E or Shift to phase-shift between Cyan and Violet platforms.',
-  'Start Level 1',
-  () => Game.start(0),
-  'Jump to Level 2',
-  () => Game.start(1)
-);
 requestAnimationFrame(loop);

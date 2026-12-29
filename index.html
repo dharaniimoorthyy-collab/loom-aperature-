@@ -20,6 +20,8 @@
           <button id="btn-menu-play" type="button">Play Game</button>
           <button id="btn-menu-levels" type="button" class="secondary">Level Selection</button>
           <button id="btn-menu-settings" type="button" class="secondary">Settings</button>
+          <button id="btn-menu-instructions" type="button" class="secondary">Instructions</button>
+          <button id="btn-menu-exit" type="button" class="secondary">Exit</button>
         </div>
       </div>
     </section>
@@ -71,8 +73,26 @@
       </div>
     </section>
 
+    <!-- 3b. Instructions Screen -->
+    <section id="screen-instructions" class="screen hidden">
+      <div class="screen-card">
+        <h2>INSTRUCTIONS</h2>
+        <div class="settings-list">
+          <div class="setting-item"><span>Move Left / Right</span><span><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></span></div>
+          <div class="setting-item"><span>Jump</span><span><kbd>W</kbd> / <kbd>Space</kbd> / <kbd>↑</kbd></span></div>
+          <div class="setting-item"><span>Aperture Phase-Shift</span><span><kbd>E</kbd> or <kbd>Shift</kbd></span></div>
+          <div class="setting-item"><span>Pause / Resume</span><span><kbd>Esc</kbd></span></div>
+          <div class="setting-item"><span>Quick Restart</span><span><kbd>R</kbd></span></div>
+        </div>
+        <p class="subtitle">Collect all golden Luminous Threads to unlock the Loom Gate. Phase-shift between Cyan and Violet realities to cross gaps and avoid hazards.</p>
+        <div class="menu-actions">
+          <button id="btn-instructions-back" type="button">Back to Menu</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 4. Game Canvas Screen -->
-    <section id="screen-game" class="game-view">
+    <section id="screen-game" class="game-view hidden">
       <header class="hud-bar">
         <div class="brand">
           <span class="dot"></span>
