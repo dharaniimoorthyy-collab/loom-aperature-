@@ -18,10 +18,16 @@ const overlaySubtitle = document.getElementById('overlay-subtitle');
 const btnPrimary = document.getElementById('btn-primary');
 const btnSecondary = document.getElementById('btn-secondary');
 
-// --- Phase 3: Input Manager ---
+// --- Phase 3: Input Manager (Keyboard + Mouse) ---
 const Input = {
   keys: {},
   justPressed: {},
+  mouse: {
+    x: 0,
+    y: 0,
+    down: false,
+    justClicked: false
+  },
   init() {
     window.addEventListener('keydown', (e) => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
@@ -35,6 +41,21 @@ const Input = {
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
     });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      this.mouse.x = (e.clientX - rect.left) * (canvas.width / rect.width);
+      this.mouse.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) {
+        this.mouse.down = true;
+        this.mouse.justClicked = true;
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.down = false;
+    });
   },
   isDown(code) {
     return !!this.keys[code];
@@ -44,6 +65,7 @@ const Input = {
   },
   endFrame() {
     this.justPressed = {};
+    this.mouse.justClicked = false;
   }
 };
 
@@ -308,8 +330,8 @@ const Game = {
       return;
     }
 
-    // Aperture Toggle
-    if (Input.wasPressed('KeyE') || Input.wasPressed('ShiftLeft') || Input.wasPressed('ShiftRight')) {
+    // Aperture Toggle (Keyboard or Left-Click)
+    if (Input.wasPressed('KeyE') || Input.wasPressed('ShiftLeft') || Input.wasPressed('ShiftRight') || Input.mouse.justClicked) {
       this.toggleAperture();
     }
 
