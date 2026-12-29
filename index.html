@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom Aperture — HTML5 Canvas</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="dot"></span>
+        <h1>LOOM APERTURE</h1>
+      </div>
+      <div class="stats">
+        <span>Level: <strong id="ui-level">1 / 2</strong></span>
+        <span>Threads: <strong id="ui-threads">0 / 0</strong></span>
+        <span>Aperture: <strong id="ui-aperture">READY</strong></span>
+        <span>Time: <strong id="ui-time">0.0s</strong></span>
+      </div>
+      <div class="controls-hint">
+        <span>Move: <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span>
+        <span>Jump: <kbd>W</kbd> / <kbd>Space</kbd></span>
+        <span>Aperture Phase: <kbd>E</kbd> / <kbd>Shift</kbd></span>
+        <span>Restart: <kbd>R</kbd></span>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+      <div id="overlay" class="overlay hidden">
+        <div class="overlay-card">
+          <h2 id="overlay-title">LOOM APERTURE</h2>
+          <p id="overlay-subtitle">Weave through the aperture to collect all Luminous Threads and reach the Loom Gate.</p>
+          <div class="overlay-actions">
+            <button id="btn-primary">Start Game</button>
+            <button id="btn-secondary" class="secondary hidden">Level 2</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

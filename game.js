@@ -1,0 +1,634 @@
+// ============================================================================
+// LOOM APERTURE — HTML5 Canvas + JavaScript
+// Built across 21 structured development phases
+// ============================================================================
+
+// --- Phase 1: Canvas & Context Initialization ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const uiLevel = document.getElementById('ui-level');
+const uiThreads = document.getElementById('ui-threads');
+const uiAperture = document.getElementById('ui-aperture');
+const uiTime = document.getElementById('ui-time');
+
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlaySubtitle = document.getElementById('overlay-subtitle');
+const btnPrimary = document.getElementById('btn-primary');
+const btnSecondary = document.getElementById('btn-secondary');
+
+// --- Phase 3: Input Manager ---
+const Input = {
+  keys: {},
+  justPressed: {},
+  init() {
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!this.keys[e.code]) {
+        this.justPressed[e.code] = true;
+      }
+      this.keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+    });
+  },
+  isDown(code) {
+    return !!this.keys[code];
+  },
+  wasPressed(code) {
+    return !!this.justPressed[code];
+  },
+  endFrame() {
+    this.justPressed = {};
+  }
+};
+
+// --- Phase 4: Web Audio Procedural Synthesizer ---
+const Sound = {
+  ctx: null,
+  ensure() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+  playTone(freq, endFreq, duration, type = 'sine', gainVal = 0.12) {
+    this.ensure();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  },
+  jump() { this.playTone(240, 520, 0.14, 'triangle', 0.12); },
+  phase() { this.playTone(320, 680, 0.18, 'sine', 0.14); },
+  thread() { this.playTone(580, 980, 0.16, 'sine', 0.13); },
+  hurt() { this.playTone(180, 55, 0.25, 'sawtooth', 0.14); },
+  win() {
+    this.playTone(440, 660, 0.15, 'triangle', 0.14);
+    setTimeout(() => this.playTone(660, 880, 0.22, 'triangle', 0.14), 120);
+  }
+};
+
+// --- Phase 13: Particle System ---
+const Particles = {
+  list: [],
+  spawn(x, y, color, count = 10, speed = 140) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.3 + Math.random() * 0.7) * speed;
+      this.list.push({
+        x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        size: 2 + Math.random() * 3,
+        color
+      });
+    }
+  },
+  update(dt) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 220 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.list.splice(i, 1);
+    }
+  },
+  draw(ctx, camX, camY) {
+    for (const p of this.list) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - camX, p.y - camY, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+};
+
+// --- Phase 15, 16, 17: Level Data Architecture & 2 Playable Levels ---
+const LEVELS = [
+  {
+    name: 'Level 1: The First Weave',
+    width: 1800,
+    height: 600,
+    spawn: { x: 80, y: 420 },
+    gate: { x: 1660, y: 200, w: 46, h: 64 },
+    // phase: 0 = always solid, 1 = Cyan Reality, 2 = Violet Phase
+    platforms: [
+      { x: 0, y: 500, w: 420, h: 100, phase: 0 },
+      { x: 480, y: 440, w: 180, h: 24, phase: 1 },
+      { x: 720, y: 380, w: 180, h: 24, phase: 2 },
+      { x: 960, y: 320, w: 180, h: 24, phase: 1 },
+      { x: 1200, y: 380, w: 220, h: 24, phase: 0 },
+      { x: 1480, y: 264, w: 260, h: 24, phase: 2 },
+      { x: 1580, y: 264, w: 180, h: 24, phase: 0 }
+    ],
+    movingPlatforms: [],
+    threads: [
+      { x: 560, y: 400 },
+      { x: 800, y: 340 },
+      { x: 1040, y: 280 },
+      { x: 1300, y: 340 }
+    ],
+    spikes: [
+      { x: 280, y: 484, w: 48, h: 16 },
+      { x: 1260, y: 364, w: 32, h: 16 }
+    ],
+    drones: []
+  },
+  {
+    name: 'Level 2: Aperture Nexus',
+    width: 2200,
+    height: 640,
+    spawn: { x: 70, y: 460 },
+    gate: { x: 2060, y: 156, w: 46, h: 64 },
+    platforms: [
+      { x: 0, y: 540, w: 320, h: 100, phase: 0 },
+      { x: 390, y: 470, w: 150, h: 22, phase: 1 },
+      { x: 610, y: 400, w: 150, h: 22, phase: 2 },
+      { x: 1120, y: 340, w: 220, h: 24, phase: 0 },
+      { x: 1420, y: 280, w: 160, h: 22, phase: 1 },
+      { x: 1650, y: 220, w: 160, h: 22, phase: 2 },
+      { x: 1940, y: 220, w: 220, h: 24, phase: 0 }
+    ],
+    movingPlatforms: [
+      { x: 820, y: 370, w: 130, h: 20, startX: 800, endX: 1000, speed: 95, dir: 1, phase: 0 }
+    ],
+    threads: [
+      { x: 460, y: 430 },
+      { x: 680, y: 360 },
+      { x: 930, y: 320 },
+      { x: 1490, y: 240 },
+      { x: 1720, y: 180 }
+    ],
+    spikes: [
+      { x: 190, y: 524, w: 48, h: 16 },
+      { x: 1200, y: 324, w: 48, h: 16 }
+    ],
+    drones: [
+      { x: 1150, y: 300, minX: 1130, maxX: 1310, speed: 110, dir: 1, r: 12 }
+    ]
+  }
+];
+
+// --- Phase 19: Game State Machine ---
+const Game = {
+  state: 'menu', // 'menu' | 'playing' | 'level_complete' | 'victory'
+  levelIndex: 0,
+  aperturePhase: 1, // 1 = Cyan, 2 = Violet
+  phaseCooldown: 0,
+  elapsed: 0,
+  shake: 0,
+  camX: 0,
+  camY: 0,
+  threadsCollected: 0,
+  totalThreads: 0,
+  activeThreads: [],
+  activeDrones: [],
+  activeMoving: [],
+
+  // --- Phase 5: Player Entity ---
+  player: {
+    x: 0, y: 0, w: 26, h: 36,
+    vx: 0, vy: 0,
+    onGround: false,
+    coyoteTimer: 0,
+    jumpBuffer: 0,
+    facing: 1
+  },
+
+  loadLevel(index) {
+    this.levelIndex = index;
+    const lvl = LEVELS[index];
+    this.player.x = lvl.spawn.x;
+    this.player.y = lvl.spawn.y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.onGround = false;
+    this.player.coyoteTimer = 0;
+    this.player.jumpBuffer = 0;
+    this.aperturePhase = 1;
+    this.phaseCooldown = 0;
+    this.shake = 0;
+
+    this.activeThreads = lvl.threads.map(t => ({ ...t, collected: false }));
+    this.threadsCollected = 0;
+    this.totalThreads = this.activeThreads.length;
+
+    this.activeMoving = lvl.movingPlatforms.map(m => ({ ...m }));
+    this.activeDrones = lvl.drones.map(d => ({ ...d }));
+    Particles.list = [];
+
+    this.camX = Math.max(0, this.player.x - canvas.width * 0.35);
+    this.camY = 0;
+    this.updateHUD();
+  },
+
+  start(index = 0) {
+    if (index === 0) this.elapsed = 0;
+    this.loadLevel(index);
+    this.state = 'playing';
+    overlay.classList.add('hidden');
+  },
+
+  showOverlay(title, subtitle, primaryText, primaryAction, secondaryText = null, secondaryAction = null) {
+    overlayTitle.textContent = title;
+    overlaySubtitle.textContent = subtitle;
+    btnPrimary.textContent = primaryText;
+    btnPrimary.onclick = primaryAction;
+
+    if (secondaryText && secondaryAction) {
+      btnSecondary.textContent = secondaryText;
+      btnSecondary.onclick = secondaryAction;
+      btnSecondary.classList.remove('hidden');
+    } else {
+      btnSecondary.classList.add('hidden');
+    }
+    overlay.classList.remove('hidden');
+  },
+
+  // --- Phase 7: Loom Aperture Phase-Shift ---
+  toggleAperture() {
+    if (this.phaseCooldown > 0) return;
+    this.aperturePhase = this.aperturePhase === 1 ? 2 : 1;
+    this.phaseCooldown = 0.18;
+    this.shake = 5;
+    Sound.phase();
+    const color = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
+    Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, color, 16, 180);
+    this.updateHUD();
+  },
+
+  // --- Phase 6: AABB Collision Helper ---
+  rectsOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  },
+
+  isPlatformSolid(p) {
+    return p.phase === 0 || p.phase === this.aperturePhase;
+  },
+
+  // --- Phase 20: Respawn ---
+  respawn() {
+    Sound.hurt();
+    this.shake = 10;
+    Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#f43f5e', 18, 200);
+    this.loadLevel(this.levelIndex);
+  },
+
+  update(dt) {
+    if (this.state !== 'playing') return;
+
+    const lvl = LEVELS[this.levelIndex];
+    this.elapsed += dt;
+    if (this.phaseCooldown > 0) this.phaseCooldown -= dt;
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - 28 * dt);
+
+    // Quick Restart
+    if (Input.wasPressed('KeyR')) {
+      this.loadLevel(this.levelIndex);
+      return;
+    }
+
+    // Aperture Toggle
+    if (Input.wasPressed('KeyE') || Input.wasPressed('ShiftLeft') || Input.wasPressed('ShiftRight')) {
+      this.toggleAperture();
+    }
+
+    // --- Phase 10: Moving Platforms ---
+    for (const m of this.activeMoving) {
+      const prevX = m.x;
+      m.x += m.speed * m.dir * dt;
+      if (m.x <= m.startX) { m.x = m.startX; m.dir = 1; }
+      if (m.x >= m.endX) { m.x = m.endX; m.dir = -1; }
+      m.dx = m.x - prevX;
+    }
+
+    // --- Phase 12: Patrol Drones ---
+    for (const d of this.activeDrones) {
+      d.x += d.speed * d.dir * dt;
+      if (d.x <= d.minX) { d.x = d.minX; d.dir = 1; }
+      if (d.x >= d.maxX) { d.x = d.maxX; d.dir = -1; }
+    }
+
+    // --- Phase 5: Player Movement & Kinesthetics ---
+    const p = this.player;
+    const moveLeft = Input.isDown('KeyA') || Input.isDown('ArrowLeft');
+    const moveRight = Input.isDown('KeyD') || Input.isDown('ArrowRight');
+    const jumpPressed = Input.wasPressed('KeyW') || Input.wasPressed('Space') || Input.wasPressed('ArrowUp');
+
+    const accel = 1650;
+    const maxSpeed = 270;
+    const friction = 1400;
+    const gravity = 1280;
+    const jumpVel = -520;
+
+    if (moveLeft) {
+      p.vx = Math.max(-maxSpeed, p.vx - accel * dt);
+      p.facing = -1;
+    } else if (moveRight) {
+      p.vx = Math.min(maxSpeed, p.vx + accel * dt);
+      p.facing = 1;
+    } else {
+      if (p.vx > 0) p.vx = Math.max(0, p.vx - friction * dt);
+      if (p.vx < 0) p.vx = Math.min(0, p.vx + friction * dt);
+    }
+
+    if (p.onGround) p.coyoteTimer = 0.1;
+    else p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+
+    if (jumpPressed) p.jumpBuffer = 0.12;
+    else p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+
+    if (p.jumpBuffer > 0 && p.coyoteTimer > 0) {
+      p.vy = jumpVel;
+      p.onGround = false;
+      p.coyoteTimer = 0;
+      p.jumpBuffer = 0;
+      Sound.jump();
+      Particles.spawn(p.x + p.w / 2, p.y + p.h, '#94a3b8', 6, 90);
+    }
+
+    p.vy = Math.min(820, p.vy + gravity * dt);
+
+    const allPlatforms = [...lvl.platforms, ...this.activeMoving];
+
+    // Horizontal Sweep
+    p.x += p.vx * dt;
+    p.x = Math.max(0, Math.min(lvl.width - p.w, p.x));
+    for (const plat of allPlatforms) {
+      if (!this.isPlatformSolid(plat)) continue;
+      if (this.rectsOverlap(p, plat)) {
+        if (p.vx > 0) p.x = plat.x - p.w;
+        else if (p.vx < 0) p.x = plat.x + plat.w;
+        p.vx = 0;
+      }
+    }
+
+    // Vertical Sweep
+    p.y += p.vy * dt;
+    p.onGround = false;
+    for (const plat of allPlatforms) {
+      if (!this.isPlatformSolid(plat)) continue;
+      if (this.rectsOverlap(p, plat)) {
+        if (p.vy > 0) {
+          p.y = plat.y - p.h;
+          p.vy = 0;
+          p.onGround = true;
+          if (plat.dx) p.x += plat.dx;
+        } else if (p.vy < 0) {
+          p.y = plat.y + plat.h;
+          p.vy = 0;
+        }
+      }
+    }
+
+    // Fall out of bounds
+    if (p.y > lvl.height + 60) {
+      this.respawn();
+      return;
+    }
+
+    // --- Phase 11: Collect Luminous Threads ---
+    for (const t of this.activeThreads) {
+      if (t.collected) continue;
+      const dx = (p.x + p.w / 2) - t.x;
+      const dy = (p.y + p.h / 2) - t.y;
+      if (dx * dx + dy * dy < 24 * 24) {
+        t.collected = true;
+        this.threadsCollected++;
+        Sound.thread();
+        Particles.spawn(t.x, t.y, '#fbbf24', 14, 150);
+        this.updateHUD();
+      }
+    }
+
+    // --- Phase 12: Hazard Collisions ---
+    for (const s of lvl.spikes) {
+      if (this.rectsOverlap(p, s)) {
+        this.respawn();
+        return;
+      }
+    }
+    for (const d of this.activeDrones) {
+      const dx = (p.x + p.w / 2) - d.x;
+      const dy = (p.y + p.h / 2) - d.y;
+      if (dx * dx + dy * dy < (d.r + 12) * (d.r + 12)) {
+        this.respawn();
+        return;
+      }
+    }
+
+    // --- Phase 14: Loom Gate Exit ---
+    if (this.threadsCollected >= this.totalThreads && this.rectsOverlap(p, lvl.gate)) {
+      Sound.win();
+      if (this.levelIndex < LEVELS.length - 1) {
+        this.state = 'level_complete';
+        this.showOverlay(
+          'WEAVE COMPLETE',
+          `You cleared ${lvl.name} in ${this.elapsed.toFixed(1)}s!`,
+          'Next Level',
+          () => this.start(this.levelIndex + 1),
+          'Replay Level',
+          () => this.start(this.levelIndex)
+        );
+      } else {
+        this.state = 'victory';
+        this.showOverlay(
+          'APERTURE MASTERED',
+          `All 2 levels completed in ${this.elapsed.toFixed(1)}s!`,
+          'Play Again',
+          () => this.start(0)
+        );
+      }
+    }
+
+    // --- Phase 8: Smooth Camera ---
+    const targetCamX = Math.max(0, Math.min(lvl.width - canvas.width, p.x - canvas.width * 0.38));
+    const targetCamY = Math.max(0, Math.min(lvl.height - canvas.height, p.y - canvas.height * 0.55));
+    this.camX += (targetCamX - this.camX) * Math.min(1, 8 * dt);
+    this.camY += (targetCamY - this.camY) * Math.min(1, 8 * dt);
+
+    Particles.update(dt);
+    this.updateHUD();
+  },
+
+  // --- Phase 18: HUD Synchronization ---
+  updateHUD() {
+    uiLevel.textContent = `${this.levelIndex + 1} / ${LEVELS.length}`;
+    uiThreads.textContent = `${this.threadsCollected} / ${this.totalThreads}`;
+    uiAperture.textContent = this.aperturePhase === 1 ? 'CYAN' : 'VIOLET';
+    uiAperture.style.color = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
+    uiTime.textContent = `${this.elapsed.toFixed(1)}s`;
+  },
+
+  // --- Phase 9 & 21: Parallax Loom Grid & Glow Rendering ---
+  draw() {
+    const lvl = LEVELS[this.levelIndex];
+    const shakeX = (Math.random() - 0.5) * this.shake;
+    const shakeY = (Math.random() - 0.5) * this.shake;
+    const cx = this.camX + shakeX;
+    const cy = this.camY + shakeY;
+
+    // Background
+    ctx.fillStyle = '#070910';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Parallax Loom Grid
+    ctx.strokeStyle = this.aperturePhase === 1 ? 'rgba(56, 189, 248, 0.08)' : 'rgba(192, 132, 252, 0.08)';
+    ctx.lineWidth = 1;
+    const grid = 48;
+    const offsetX = -(cx * 0.4) % grid;
+    const offsetY = -(cy * 0.4) % grid;
+    ctx.beginPath();
+    for (let x = offsetX; x < canvas.width; x += grid) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+    }
+    for (let y = offsetY; y < canvas.height; y += grid) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+    }
+    ctx.stroke();
+
+    // Platforms
+    const allPlatforms = [...lvl.platforms, ...this.activeMoving];
+    for (const plat of allPlatforms) {
+      const solid = this.isPlatformSolid(plat);
+      const px = plat.x - cx;
+      const py = plat.y - cy;
+
+      if (plat.phase === 0) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px, py, plat.w, plat.h);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(px, py, plat.w, 4);
+      } else {
+        const color = plat.phase === 1 ? '#38bdf8' : '#c084fc';
+        if (solid) {
+          ctx.fillStyle = plat.phase === 1 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(192, 132, 252, 0.22)';
+          ctx.fillRect(px, py, plat.w, plat.h);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(px, py, plat.w, plat.h);
+        } else {
+          ctx.save();
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = plat.phase === 1 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(192, 132, 252, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px, py, plat.w, plat.h);
+          ctx.restore();
+        }
+      }
+    }
+
+    // Spikes
+    ctx.fillStyle = '#f43f5e';
+    for (const s of lvl.spikes) {
+      const count = Math.floor(s.w / 16);
+      for (let i = 0; i < count; i++) {
+        const sx = s.x + i * 16 - cx;
+        const sy = s.y - cy;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + s.h);
+        ctx.lineTo(sx + 8, sy);
+        ctx.lineTo(sx + 16, sy + s.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Patrol Drones
+    for (const d of this.activeDrones) {
+      const dx = d.x - cx;
+      const dy = d.y - cy;
+      ctx.fillStyle = '#f43f5e';
+      ctx.beginPath();
+      ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Luminous Threads
+    const bob = Math.sin(this.elapsed * 4) * 4;
+    for (const t of this.activeThreads) {
+      if (t.collected) continue;
+      const tx = t.x - cx;
+      const ty = t.y + bob - cy;
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+
+    // Loom Gate
+    const g = lvl.gate;
+    const unlocked = this.threadsCollected >= this.totalThreads;
+    ctx.fillStyle = unlocked ? 'rgba(52, 211, 153, 0.25)' : 'rgba(100, 116, 139, 0.15)';
+    ctx.fillRect(g.x - cx, g.y - cy, g.w, g.h);
+    ctx.strokeStyle = unlocked ? '#34d399' : '#64748b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(g.x - cx, g.y - cy, g.w, g.h);
+
+    // Player
+    const p = this.player;
+    const pColor = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
+    ctx.fillStyle = pColor;
+    ctx.fillRect(p.x - cx, p.y - cy, p.w, p.h);
+    // Visor
+    ctx.fillStyle = '#0f172a';
+    const visorX = p.facing === 1 ? p.x - cx + 14 : p.x - cx + 4;
+    ctx.fillRect(visorX, p.y - cy + 8, 8, 6);
+
+    Particles.draw(ctx, cx, cy);
+  }
+};
+
+// --- Phase 2: Fixed-Timestep / Delta-Time Loop ---
+let lastTime = 0;
+function loop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+  lastTime = timestamp;
+
+  Game.update(dt);
+  Game.draw();
+  Input.endFrame();
+
+  requestAnimationFrame(loop);
+}
+
+// Boot
+Input.init();
+Game.loadLevel(0);
+Game.showOverlay(
+  'LOOM APERTURE',
+  'Collect all Luminous Threads and reach the Loom Gate. Press E or Shift to phase-shift between Cyan and Violet platforms.',
+  'Start Level 1',
+  () => Game.start(0),
+  'Jump to Level 2',
+  () => Game.start(1)
+);
+requestAnimationFrame(loop);
