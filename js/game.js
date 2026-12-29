@@ -300,13 +300,36 @@ const Game = {
   // --- Phase 7: Loom Aperture Phase-Shift ---
   toggleAperture() {
     if (this.phaseCooldown > 0) return;
-    this.aperturePhase = this.aperturePhase === 1 ? 2 : 1;
+    const nextPhase = this.aperturePhase === 1 ? 2 : 1;
+    const lvl = LEVELS[this.levelIndex];
+    const allPlatforms = [...lvl.platforms, ...this.activeMoving];
+    // Prevent invalid phase-shift if player is inside a platform of the target phase
+    for (const plat of allPlatforms) {
+      if (plat.phase === nextPhase && this.rectsOverlap(this.player, plat)) {
+        this.shake = 4;
+        Sound.hurt();
+        return;
+      }
+    }
+    this.aperturePhase = nextPhase;
     this.phaseCooldown = 0.18;
     this.shake = 5;
     Sound.phase();
     const color = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
     Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, color, 16, 180);
     this.updateHUD();
+  },
+
+  canOccupy(x, y, w, h, platforms) {
+    const lvl = LEVELS[this.levelIndex];
+    if (x < 0 || x + w > lvl.width || y < 0) return false;
+    const box = { x, y, w, h };
+    for (const plat of platforms) {
+      if (this.isPlatformSolid(plat) && this.rectsOverlap(box, plat)) {
+        return false;
+      }
+    }
+    return true;
   },
 
   // --- Phase 6: AABB Collision Helper ---
@@ -340,16 +363,24 @@ const Game = {
       return;
     }
 
-    // Shuttle-Weft Grid Step (Q = Left 1 cell, F = Right 1 cell)
+    const allPlatforms = [...lvl.platforms, ...this.activeMoving];
+
+    // Shuttle-Weft Grid Step (Q = Left 1 cell, F = Right 1 cell) with obstacle check
     if (Input.wasPressed('KeyQ')) {
-      this.player.x = Math.max(0, Math.round((this.player.x - GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
-      this.player.facing = -1;
-      Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
+      const nextX = Math.max(0, Math.round((this.player.x - GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
+      if (this.canOccupy(nextX, this.player.y, this.player.w, this.player.h, allPlatforms)) {
+        this.player.x = nextX;
+        this.player.facing = -1;
+        Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
+      }
     }
     if (Input.wasPressed('KeyF')) {
-      this.player.x = Math.min(lvl.width - this.player.w, Math.round((this.player.x + GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
-      this.player.facing = 1;
-      Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
+      const nextX = Math.min(lvl.width - this.player.w, Math.round((this.player.x + GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
+      if (this.canOccupy(nextX, this.player.y, this.player.w, this.player.h, allPlatforms)) {
+        this.player.x = nextX;
+        this.player.facing = 1;
+        Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
+      }
     }
 
     // Aperture Toggle (Keyboard or Left-Click)
