@@ -9,8 +9,10 @@ const ctx = canvas.getContext('2d');
 
 const uiLevel = document.getElementById('ui-level');
 const uiThreads = document.getElementById('ui-threads');
+const uiSteps = document.getElementById('ui-steps');
 const uiAperture = document.getElementById('ui-aperture');
 const uiTime = document.getElementById('ui-time');
+const GRID_SIZE = 48;
 
 const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlay-title');
@@ -149,6 +151,7 @@ const Particles = {
 const LEVELS = [
   {
     name: 'Level 1: The First Weave',
+    stepBudget: 40,
     width: 1800,
     height: 600,
     spawn: { x: 80, y: 420 },
@@ -178,6 +181,7 @@ const LEVELS = [
   },
   {
     name: 'Level 2: Aperture Nexus',
+    stepBudget: 55,
     width: 2200,
     height: 640,
     spawn: { x: 70, y: 460 },
@@ -223,6 +227,9 @@ const Game = {
   camY: 0,
   threadsCollected: 0,
   totalThreads: 0,
+  stepsTaken: 0,
+  stepBudget: 40,
+  lastGridX: 0,
   activeThreads: [],
   activeDrones: [],
   activeMoving: [],
@@ -247,6 +254,9 @@ const Game = {
     this.player.onGround = false;
     this.player.coyoteTimer = 0;
     this.player.jumpBuffer = 0;
+    this.stepsTaken = 0;
+    this.stepBudget = lvl.stepBudget || 40;
+    this.lastGridX = Math.floor(this.player.x / GRID_SIZE);
     this.aperturePhase = 1;
     this.phaseCooldown = 0;
     this.shake = 0;
@@ -328,6 +338,18 @@ const Game = {
     if (Input.wasPressed('KeyR')) {
       this.loadLevel(this.levelIndex);
       return;
+    }
+
+    // Shuttle-Weft Grid Step (Q = Left 1 cell, F = Right 1 cell)
+    if (Input.wasPressed('KeyQ')) {
+      this.player.x = Math.max(0, Math.round((this.player.x - GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
+      this.player.facing = -1;
+      Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
+    }
+    if (Input.wasPressed('KeyF')) {
+      this.player.x = Math.min(lvl.width - this.player.w, Math.round((this.player.x + GRID_SIZE) / GRID_SIZE) * GRID_SIZE);
+      this.player.facing = 1;
+      Particles.spawn(this.player.x + this.player.w / 2, this.player.y + this.player.h / 2, '#38bdf8', 6, 80);
     }
 
     // Aperture Toggle (Keyboard or Left-Click)
@@ -423,6 +445,31 @@ const Game = {
       }
     }
 
+    // Grid-based Step Tracking & Strict Movement Budget
+    const currentGridX = Math.floor(p.x / GRID_SIZE);
+    if (currentGridX !== this.lastGridX) {
+      this.stepsTaken += Math.abs(currentGridX - this.lastGridX);
+      this.lastGridX = currentGridX;
+      if (this.stepsTaken > this.stepBudget) {
+        this.state = 'failure';
+        Sound.hurt();
+        const failScreen = document.getElementById('screen-failure');
+        const failSummary = document.getElementById('failure-summary');
+        if (failSummary) failSummary.textContent = `Movement budget exhausted (${this.stepsTaken} / ${this.stepBudget} steps).`;
+        if (failScreen) failScreen.classList.remove('hidden');
+        document.getElementById('btn-failure-retry').onclick = () => {
+          failScreen.classList.add('hidden');
+          this.start(this.levelIndex);
+        };
+        document.getElementById('btn-failure-menu').onclick = () => {
+          failScreen.classList.add('hidden');
+          this.state = 'menu';
+          ScreenManager.show('menu');
+        };
+        return;
+      }
+    }
+
     // Fall out of bounds
     if (p.y > lvl.height + 60) {
       this.respawn();
@@ -497,6 +544,10 @@ const Game = {
   updateHUD() {
     uiLevel.textContent = `${this.levelIndex + 1} / ${LEVELS.length}`;
     uiThreads.textContent = `${this.threadsCollected} / ${this.totalThreads}`;
+    if (uiSteps) {
+      uiSteps.textContent = `${this.stepsTaken} / ${this.stepBudget}`;
+      uiSteps.style.color = this.stepsTaken >= this.stepBudget - 5 ? '#f43f5e' : '';
+    }
     uiAperture.textContent = this.aperturePhase === 1 ? 'CYAN' : 'VIOLET';
     uiAperture.style.color = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
     uiTime.textContent = `${this.elapsed.toFixed(1)}s`;
