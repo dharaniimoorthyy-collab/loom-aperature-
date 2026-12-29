@@ -10,6 +10,7 @@ const ctx = canvas.getContext('2d');
 const uiLevel = document.getElementById('ui-level');
 const uiThreads = document.getElementById('ui-threads');
 const uiSteps = document.getElementById('ui-steps');
+const uiLight = document.getElementById('ui-light');
 const uiAperture = document.getElementById('ui-aperture');
 const uiTime = document.getElementById('ui-time');
 const GRID_SIZE = 48;
@@ -230,6 +231,8 @@ const Game = {
   aperturePhase: 1, // 1 = Cyan, 2 = Violet
   irisFocus: 0.5,   // 0.0 (closed) to 1.0 (open)
   bladeAngle: 0,
+  lightIntensity: 1.0,
+  lightFadeRate: 0.015,
   phaseCooldown: 0,
   elapsed: 0,
   shake: 0,
@@ -280,6 +283,7 @@ const Game = {
     this.activeDrones = lvl.drones.map(d => ({ ...d }));
     this.activeNodes = (lvl.apertureNodes || []).map(n => ({ ...n, aligned: false }));
     this.irisFocus = 0.5;
+    this.lightIntensity = 1.0;
     Particles.list = [];
 
     this.camX = Math.max(0, this.player.x - canvas.width * 0.35);
@@ -367,6 +371,25 @@ const Game = {
 
     const lvl = LEVELS[this.levelIndex];
     this.elapsed += dt;
+    this.lightIntensity = Math.max(0, this.lightIntensity - this.lightFadeRate * dt);
+    if (this.lightIntensity <= 0) {
+      this.state = 'failure';
+      Sound.hurt();
+      const failScreen = document.getElementById('screen-failure');
+      const failSummary = document.getElementById('failure-summary');
+      if (failSummary) failSummary.textContent = 'The light faded before the weave was complete.';
+      if (failScreen) failScreen.classList.remove('hidden');
+      document.getElementById('btn-failure-retry').onclick = () => {
+        failScreen.classList.add('hidden');
+        this.start(this.levelIndex);
+      };
+      document.getElementById('btn-failure-menu').onclick = () => {
+        failScreen.classList.add('hidden');
+        this.state = 'menu';
+        ScreenManager.show('menu');
+      };
+      return;
+    }
     if (this.phaseCooldown > 0) this.phaseCooldown -= dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - 28 * dt);
 
@@ -533,6 +556,7 @@ const Game = {
       if (dx * dx + dy * dy < 24 * 24) {
         t.collected = true;
         this.threadsCollected++;
+        this.lightIntensity = Math.min(1.0, this.lightIntensity + 0.15);
         Sound.thread();
         Particles.spawn(t.x, t.y, '#fbbf24', 14, 150);
         this.updateHUD();
@@ -563,6 +587,7 @@ const Game = {
       if (dx * dx + dy * dy < (node.radius + 36) * (node.radius + 36)) {
         if (Math.abs(this.irisFocus - node.targetFocus) <= 0.12) {
           node.aligned = true;
+          this.lightIntensity = Math.min(1.0, this.lightIntensity + 0.18);
           Sound.thread();
           Particles.spawn(node.x, node.y, '#38bdf8', 18, 170);
         }
@@ -610,6 +635,11 @@ const Game = {
     if (uiSteps) {
       uiSteps.textContent = `${this.stepsTaken} / ${this.stepBudget}`;
       uiSteps.style.color = this.stepsTaken >= this.stepBudget - 5 ? '#f43f5e' : '';
+    }
+    if (uiLight) {
+      const pct = Math.round(this.lightIntensity * 100);
+      uiLight.textContent = `${pct}%`;
+      uiLight.style.color = pct <= 25 ? '#f43f5e' : '#fbbf24';
     }
     uiAperture.textContent = this.aperturePhase === 1 ? 'CYAN' : 'VIOLET';
     uiAperture.style.color = this.aperturePhase === 1 ? '#38bdf8' : '#c084fc';
@@ -778,6 +808,12 @@ const Game = {
     ctx.fillRect(visorX, p.y - cy + 8, 8, 6);
 
     Particles.draw(ctx, cx, cy);
+
+    // Dynamic Light-Fading Darkness Overlay
+    if (this.lightIntensity < 1.0) {
+      ctx.fillStyle = `rgba(4, 6, 12, ${(1 - this.lightIntensity) * 0.72})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
   }
 };
 
