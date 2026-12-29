@@ -177,7 +177,11 @@ const LEVELS = [
       { x: 280, y: 484, w: 48, h: 16 },
       { x: 1260, y: 364, w: 32, h: 16 }
     ],
-    drones: []
+    drones: [],
+    apertureNodes: [
+      { x: 640, y: 310, radius: 34, targetFocus: 0.75 },
+      { x: 1180, y: 260, radius: 34, targetFocus: 0.35 }
+    ]
   },
   {
     name: 'Level 2: Aperture Nexus',
@@ -211,6 +215,10 @@ const LEVELS = [
     ],
     drones: [
       { x: 1150, y: 300, minX: 1130, maxX: 1310, speed: 110, dir: 1, r: 12 }
+    ],
+    apertureNodes: [
+      { x: 540, y: 320, radius: 34, targetFocus: 0.8 },
+      { x: 1380, y: 210, radius: 34, targetFocus: 0.25 }
     ]
   }
 ];
@@ -220,6 +228,8 @@ const Game = {
   state: 'menu', // 'menu' | 'playing' | 'level_complete' | 'victory'
   levelIndex: 0,
   aperturePhase: 1, // 1 = Cyan, 2 = Violet
+  irisFocus: 0.5,   // 0.0 (closed) to 1.0 (open)
+  bladeAngle: 0,
   phaseCooldown: 0,
   elapsed: 0,
   shake: 0,
@@ -233,6 +243,7 @@ const Game = {
   activeThreads: [],
   activeDrones: [],
   activeMoving: [],
+  activeNodes: [],
 
   // --- Phase 5: Player Entity ---
   player: {
@@ -267,6 +278,8 @@ const Game = {
 
     this.activeMoving = lvl.movingPlatforms.map(m => ({ ...m }));
     this.activeDrones = lvl.drones.map(d => ({ ...d }));
+    this.activeNodes = (lvl.apertureNodes || []).map(n => ({ ...n, aligned: false }));
+    this.irisFocus = 0.5;
     Particles.list = [];
 
     this.camX = Math.max(0, this.player.x - canvas.width * 0.35);
@@ -387,6 +400,11 @@ const Game = {
     if (Input.wasPressed('KeyE') || Input.wasPressed('ShiftLeft') || Input.wasPressed('ShiftRight') || Input.mouse.justClicked) {
       this.toggleAperture();
     }
+
+    // Iris Focus Adjustment (Z = narrow, X = widen)
+    if (Input.isDown('KeyZ')) this.irisFocus = Math.max(0.1, this.irisFocus - 0.8 * dt);
+    if (Input.isDown('KeyX')) this.irisFocus = Math.min(1.0, this.irisFocus + 0.8 * dt);
+    this.bladeAngle += dt * 0.9;
 
     // --- Phase 10: Moving Platforms ---
     for (const m of this.activeMoving) {
@@ -534,6 +552,20 @@ const Game = {
       if (dx * dx + dy * dy < (d.r + 12) * (d.r + 12)) {
         this.respawn();
         return;
+      }
+    }
+
+    // --- Aperture Node Alignment & Sharp Silhouette Detection ---
+    for (const node of this.activeNodes) {
+      if (node.aligned) continue;
+      const dx = (p.x + p.w / 2) - node.x;
+      const dy = (p.y + p.h / 2) - node.y;
+      if (dx * dx + dy * dy < (node.radius + 36) * (node.radius + 36)) {
+        if (Math.abs(this.irisFocus - node.targetFocus) <= 0.12) {
+          node.aligned = true;
+          Sound.thread();
+          Particles.spawn(node.x, node.y, '#38bdf8', 18, 170);
+        }
       }
     }
 
@@ -686,6 +718,44 @@ const Game = {
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
       ctx.lineWidth = 4;
       ctx.stroke();
+    }
+
+    // Aperture Nodes (Rotating 6-Blade Iris Shutters)
+    for (const node of this.activeNodes) {
+      const nx = node.x - cx;
+      const ny = node.y - cy;
+      const blades = 6;
+      const innerR = node.radius * (node.aligned ? node.targetFocus : this.irisFocus) * 0.65;
+
+      ctx.save();
+      ctx.translate(nx, ny);
+      ctx.rotate(this.bladeAngle + (node.aligned ? 0.5 : 0));
+
+      // Outer ring
+      ctx.strokeStyle = node.aligned ? '#fbbf24' : '#38bdf8';
+      ctx.lineWidth = node.aligned ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, node.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating shutter blades
+      ctx.strokeStyle = node.aligned ? 'rgba(251, 191, 36, 0.85)' : 'rgba(192, 132, 252, 0.7)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < blades; i++) {
+        const a = (i / blades) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+        ctx.lineTo(Math.cos(a + 0.55) * node.radius, Math.sin(a + 0.55) * node.radius);
+        ctx.stroke();
+      }
+
+      // Sharp silhouette target ring
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, node.radius * node.targetFocus * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Loom Gate
